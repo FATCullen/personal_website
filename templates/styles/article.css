@@ -62,7 +62,6 @@
   margin: 1.5rem 0;
   padding: 0.2rem 0 0.2rem 1rem;
   border-left: 3px solid var(--hl);
-  opacity: 0.85;
 }
 
 .article code {
@@ -77,7 +76,7 @@
   padding: 1rem 1.1rem;
   overflow-x: auto;
   background: rgba(var(--fg-rgb), 0.04);
-  border-top: 3px solid var(--alt-hl);
+  border-top: 3px solid var(--hl);
 }
 
 .article .code-block {
