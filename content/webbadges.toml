@@ -23,6 +23,10 @@ image = "/images/webbadges/email.png"
 redirect = "mailto:fatcullen2@gmail.com"
 
 [[webbadges]]
+image = "/images/webbadges/small_web.png"
+redirect = "https://fatcullen.com/blog/small_web.html"
+
+[[webbadges]]
 image = "/images/webbadges/gemini.png"
 redirect = "gemini://fatcullen.com"
 
