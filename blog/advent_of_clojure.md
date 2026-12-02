@@ -8,7 +8,7 @@ tag = "Clojure"
 
 # Advent of Clojure (Advent of Code 2026)
 
-Around a week ago I started learning the Clojure programming language, mostly just to try out functional programming.  I've primarily been following along with Aphyr's [Clojure From the Ground Up](https://aphyr.com/tags/clojure-from-the-ground-up), which is wonderfully written, I'd recommend it.  I hadn't planned for it but Advent of Code started this week and I figured it would be a great chance for some practice, so this document will follow me solving each days challenge in Clojure.  I plan to update this for each of the 12 days of the event, you can view my workspace and code [here](https://github.com/FATCullen/advent2026)
+Around a week ago I started learning the Clojure programming language, mostly just to try out functional programming.  I've primarily been following along with Aphyr's [Clojure From the Ground Up](https://aphyr.com/tags/clojure-from-the-ground-up), which is wonderfully written, I'd recommend it.  I hadn't planned for it but Advent of Code started this week and I figured it would be a great chance for some practice, so this document will follow me solving each days challenge in Clojure.  I plan to update this for each of the 12 days of the event, you can view my workspace and code [here](https://github.com/FATCullen/advent2026).
 
 ---
 
