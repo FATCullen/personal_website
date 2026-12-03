@@ -154,6 +154,15 @@
 .article th, .article td {
   padding: 0.5rem 0.75rem;
   border: 1px solid rgba(var(--fg-rgb), 0.3);
+}
+
+th[align="center"], td[align="center"] {
+  text-align: center;
+}
+th[align="right"], td[align="right"] {
+  text-align: right;
+}
+th[align="left"], td[align="left"] {
   text-align: left;
 }
 
