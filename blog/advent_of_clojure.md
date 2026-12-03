@@ -4,6 +4,8 @@ date = "2026-12-01"
 done = true
 [[tags]]
 tag = "Clojure"
+[[tags]]
+tag = "Software"
 +++
 
 # Advent of Clojure (Advent of Code 2026)
@@ -148,7 +150,7 @@ Instead of binary we're going to have to do the actual smart thing and make a lo
     grid))
 ```
 
-Then it's time for more recursion!  We run through our map and perform a check on every valid point we find.  Note that here I'm using the proper `recur` syntax instead of the naive recursion I've been doing in the past questions because the recursion gets so deep here we would hit a stack overflow.
+Then it's time for more recursion!  We run through our map and perform a check on every valid point we find.  Note that I'm using the proper `recur` syntax here instead of the 'naive' recursion I've been doing in the past questions because the recursion gets so deep we would hit a stack overflow.
 
 ```clojure
 (defn day3p2 [coords]
@@ -160,7 +162,7 @@ Then it's time for more recursion!  We run through our map and perform a check o
       (recur 0 (inc y) acc))))
 ```
 
-Then we use basically the same function again to run through every point after our first point and passes each pair of points to a final `check-diagonals` function to see if they form a square:
+The second layer of recursion uses essentially the same function again to run through every point after the first.  Each pair gets passed to a final `check-diagonals` function to see if they form a square:
 
 ```clojure
 (defn check-all-rotations [coords x1 y1]

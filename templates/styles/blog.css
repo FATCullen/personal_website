@@ -82,4 +82,8 @@
   .post-item__date {
     width: auto;
   }
+  .post-item__tags {
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+  }
 }

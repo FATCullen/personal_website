@@ -3,12 +3,16 @@ title = "Hitchhiker - Build Log 1"
 date = "2026-10-03"
 done = false
 [[tags]]
-tag = "Unfinished"
+tag = "Hardware"
+[[tags]]
+tag = "CAD"
+[[tags]]
+tag = "Soldering"
 +++
 
 # Hitchhiker - Build Log 1
 
-I love browsing Wikipedia.  It's one of my favourite ways to waste time; I read it during lectures, on the bus, or just whenever I'm bored.  The content is always interesting, usually educational, and best of all seemingly inexhaustible.  Never before in human history has so much knowledge been so centralized and easily accessible.  I think it's by far the best website on the modern internet.  
+I love browsing Wikipedia.  It's one of my favourite ways to waste time; I read it during lectures, on the bus, or just whenever I'm bored.  The content is always interesting, usually educational, and best of all seemingly inexhaustible.  Never before in human history has so much knowledge been so centralized and easily accessible.
 
 However I do find some parts of browsing Wikipedia annoying.  For one it requires internet access, which means that sometimes I can't access it and other times I have to use data, which I don't love.  The other issue is that I'm typically accessing it through my phone.  This is fine on its own, but there's a lot of other things you can do on a phone, and I often find myself becoming distracted.  
 
@@ -118,8 +122,32 @@ Once I had power and charging hooked up I ran a quick test to make sure nothing 
 
 ![It's alive!](/images/blog/hitchhiker_1/test_run.jpg)
 
-From there I just finished up the soldering.  Each of the input buttons got hooked up to a generic GPIO pin on the Pi, with GPIO 12 and 13 reserved for the audio jack so it could output PWM audio.  There's no filtering on the signal so the audio quality is atrocious, but I think it adds character.  Lastly, for the expansion port 
+From there I just finished up the soldering.  Each of the input buttons got hooked up to a generic GPIO pin on the Pi, with GPIO 12 and 13 reserved for the audio jack so it could output PWM audio.  There's no filtering on the signal so the audio quality is atrocious, but I think it adds character.  
+
+Lastly for the expansion port I had a wiring plan that would allow it to interface over both I2C and UART.  I connected both the SDA/SLC pins for I2C and the RX/TX for UART up to the same pins, and used a third pin as a control (CTRL).  Then whatever was plugged into the port could bring the control pin high or low to indicate which communication protocol it wanted.  I contemplated using voltage dividers on the expansion modules to indicate more communication protocols by bringing the voltage to different ranges, but Pi Zero's don't have any ADC pins.  So I2C and UART it is.  
+
+![Pin-out plan for the expansion port](/images/blog/hitchhiker_1/expansion.jpg)
+
+Finally after an eternity of soldering I made the last connection and was ready to close the project up!  You can see the finished product below.  The blue board above everything else in the image is the screen driver, which connects to the Green Raspberry Pi below it through an HDMI ribbon cable at the bottom and to the LCD screen through a flexible PCB at the top.  Then you can also see the red audio jack breakout in the bottom right and the power management / charging board in the bottom middle.  The two blue cylinders at the top are the 18650 rechargeable batteries.
+
+![Final wiring](/images/blog/hitchhiker_1/finished.jpg)
+
+I did run into one more small issue here, a prong intended to keep the expansion port from moving was pressing on the HDMI ribbon cable and preventing me from closing the cae.  Luckily the prong wasn't really necessary, and an exacto-knife and pliers made quick work of it.
+
+![Improvising](/images/blog/hitchhiker_1/improvising.jpg)
 
 ---
 
 ## The Stupid Power Issue
+
+Once assembly was done I started on some more intensive testing, and quickly ran into an issue.  Every so often when turning on the Hitchhiker it would power off and reboot right at the end of its start-up sequence.  By playing around with the order the Pi was turning on different components and adding some delays I was able to narrow down the issue: it would always restart right when it began initializing the Wifi module.  
+
+It turns out the issue was my power supply.  The tiny charger board I was using was rated to supply 1A, which was fine during normal operation and was even fine when the Wifi chip was running normally.  The problem was that the Wifi chip start-up drew a little extra power, and sometimes this would be just enough to cross that 1A threshold and trigger a temporary cut of the power supply.  
+
+During normal use of the Hitchhiker this wouldn't really be a problem.  The whole goal is for this thing to be fully offline, I could just disable the Wifi chip entirely.  Unfortunately I will need the Wifi while I'm working on the software since without a keyboard the only way I can access and change the system is over SSH, and that needs Wifi.  
+
+There is an easy fix that would probably do the trick, all I need is a relatively large decoupling capacitor across the power and ground lines to provide extra current during startup.  At the moment though I don't have a capacitor large enough on hand, and I really don't feel like paying for shipping for a single capacitor.  I've decided to just wait until I'm back at my university in the Winter so I can get it for cheap from the electronics store ([RigidWare](https://www.engsoc.uwaterloo.ca/resources/ridgidware/), my beloved!).  
+
+Everything else works fine, but this one tiny missing capacitor means I kind of just have to sit on this project until the new year... oh well.  I might do some work on the software in the mean time, and whatever happens I'll post more updates here once there's more progress, so stay tuned!
+
+![The final product (minus one capacitor)](/images/blog/hitchhiker_1/closed.jpg)
