@@ -37,13 +37,13 @@ From here Clojure's built in `frequencies` operator basically gives us the answe
         (parse-lines "resources/day1.txt")))))))
 ```
 
-Running `(day1 <)` and `(day1 >)` gives us our answers.  This isn't necessarily an efficient implementation but on a data set this small it's acceptable.  It's pretty trivial to implement this in `O(log(n))` which is what this algorithm is, though I believe optimally you could get it down to `O(n)`.
+Running `(day1 <)` and `(day1 >)` gives us our answers.  This isn't necessarily an efficient implementation but on a data set this small it's acceptable.  It's pretty trivial to implement this in `O(n)` which is what this algorithm is, though I believe optimally you could get it down to `O(log(n))`.
 
 ---
 
 ## Day 2
 
-Today's problem revolved around stepping along a list of repeating colours based on a sequence of moves (for example, the repeating pattern is `roygbvroygbvroyg...` and your sequence of moves might be `ogrb...` starting from the first tile and only moving forwards).  Our job is to find out how far a given sequence of moves will take us.  To start I applied a little preprocessing to the input string to turn the characters into numbers based on their position in the repeating pattern(`r -> 0`, `o -> 1` ... `v -> 5`).  This was all without code, just a quick little `Cmd+F` find and replace.  From there I could reuse my `parse-lines` function from yesterday to read the sequence of moves into a list.  A little recursive function can calculate our answer:
+Today's problem revolved around stepping along a list of repeating colours based on a sequence of moves (for example the repeating pattern is `roygbvroygbvroyg...` and your sequence of moves might be `ogrb...` starting from the first tile and only moving forwards we would hit indexes 2, 4, 7, 11).  Our job is to find out how far a given sequence of moves will take us.  To start I applied a little preprocessing to the input string to turn the characters into numbers based on their position in the repeating pattern(`r -> 0`, `o -> 1` ... `v -> 5`).  This was all without code, just a quick little `Cmd+F` find and replace.  From there I could reuse my `parse-lines` function from yesterday to read the sequence of moves into a list.  A little recursive function can calculate our answer:
 
 ```clojure
 (defn day2p1
@@ -66,6 +66,8 @@ The second part asks us to re-order our string so that we move as far as possibl
 (defn day2p2 [file-path] 
   (apply str (sort-by #(get priority % 99) (slurp file-path))))
 ```
+
+If we wanted to cheat a little we don't really need this sorting at all, in fact we don't need to now anything about he input other than its length!  The answer will always be `6 * (length input) - 5`, can you see why?
 
 ---
 
@@ -188,4 +190,64 @@ Finally the `check-diagonals` function, which is where the magic happens.  It tr
 
 It's worth noting that since every square has two diagonals they will each be counted twice, but that's easily fixed with a little division.  `(/ (day3p2 (coordinate-map (parse-binary "resources/day3_processed.txt"))) 2)` gives our answer.
 
-In retrospect I should have just gone with this coordinate lookup approach from the start, it would have meant a lot more reusable code between the two parts and probably would have made the part 1 solution much better (although on the other hand I kind of like the bitwise solution).
+On the one hand I probably should have just gone with this coordinate lookup approach from the start, it would have meant a lot more reusable code between the two parts and probably would have made the part 1 solution much better.  On the other hand I kind of like my hacky bit-wise part 1 solution, and hindsight is always 20/20.
+
+---
+
+## Day 4
+
+Todays problem was tricky, though maybe a bit easier than yesterday.  Most of my struggle with this one wasn't finding the solution, but instead representing it nicely in Clojure. 
+
+For this problem we are given several 'barcodes' which are strings made from the characters `r,o,y,g,b,v` (the colours of the rainbow) or the blank space represented by `?`.  For example a barcode might look like `?g???g?br`.  Our job is to find the length of the shortest string which can cover the barcode when repeated.  For our example a string like `rgob` (length 4) would repeat to form `rgobrgobr` which covers `?g???g?br` without conflict.
+
+A naive solution would be running through all possible strings and checking if they cover the target, but this would be horribly inefficient (`O(n^6)`!).  There's a much better way.  My solution relies on the observation that we don't actually need to know the covering string at all, just how long it is.  This means we just have to find the shortest distance over which our barcode permits a repeating pattern, which can be done by chopping it up into pieces of that size and merging them down into a single block while checking to make sure there are no conflicts.  
+
+To start we have, you guessed it, a little preprocessing.  Each character in the barcode gets mapped to a different number, with the blank `?` becoming zero and the others mapping to the first 6 **odd** integers (you'll see why later).  This means `r -> 1`, `o -> 3`, ... `v -> B` (crossing into hex at the end).  Then we have a little ingestion algorithm to turn the input file of many barcodes into a list of lists of individual digits (`01B03` becomes `[0 1 11 0 3]`):
+
+```clojure
+(defn parse-list-digits [file-path]
+  (with-open [rdr (io/reader file-path)]
+    (doall (vec (for [line (line-seq rdr)] (mapv #(Character/digit % 16) line))))))
+```
+
+Then we have an outer function which takes our list of every barcode and runs our minimum length check on each individually. It returns the sum of all their minimum lengths, since that's the answer Advent of Code wants:
+
+```clojure
+(defn day4 [codes] 
+  (loop [item 0 acc 0] (
+    if (< item (count codes)) 
+      (recur (inc item) (+ acc (process-code (get codes item)))) 
+      acc)))
+```
+
+The individual codes get passed to the `process-code` function, which is just another loop.  It runs through all possible `block-length`s for the repeat and passes them off to the `can-fold` function to see if the string can fold to that interval.  If it is we return it, since it's the shortest valid length, and if instead we reach the end of the string without finding a repeat we just return the total length of the string (meaning it can't be shortened):
+
+```clojure 
+(defn process-code [code] 
+  (loop [block-size 1] 
+    (if (< block-size (count code))
+      (if (can-fold code block-size) 
+        block-size
+        (recur (inc block-size)))
+      block-size)))
+```
+
+Finally the `can-fold` function, which is where the magic happens.  It starts by using Clojure's built in `partition-all` function to split the barcode up into blocks of our desired length (`(partition-all 2 [1 2 3 4 5])` returns `([1 2] [3 4] [5])`).  Then we initialize a results array, and start merging each of the partitions into it.  We use `(mapv + ...)` to add the next partition to the result index by index.  Since every valid character was mapped to an odd integer, we know that any even integers in the result is from two characters overlapping.  We use another `mapv` with an `even?` check to find these, and divide them by 2.  Then, for each index in the result we check that it either matches the same index in the old result or the partition we're currently merging.  This filters out any conflicts (places where the result and new partition diverge).  If we detect a conflict that means this block size doesn't work and we return `false`, otherwise we `recur` and merge the next block.  If all blocks have been merged without conflict we have a working size, and can return `true`!
+
+```clojure
+(defn can-fold [code block-size] 
+  (let [parts (vec (partition-all block-size code))] 
+    (loop [current 0 result (vec (repeat block-size 0))] 
+      (if (< current (count parts)) 
+        (let [new-result (mapv #(if (even? %) (quot % 2) %) (mapv + (get parts current) result))]
+          (if (every? true?
+                (map (fn [new old part]
+                   (or (= new old) (= new part))) new-result result (get parts current)))
+            (recur (inc current) new-result) 
+            false))
+        true))))
+```
+
+The main bug I ran into during this problem was mismatches between Clojure's `list` and `vector` data structures.  `partition-all` returns a `list` structure but I was assuming it was a `vector` which caused unexpected behaviour when I used the `get` function on it later.  This made `can-fold` always return `true`, which was a very annoying issue to sort out.  In any case I got it working, and running `(day4 (parse-list-digits "resources/day4_processed.txt"))` gives us our answer.  
+
+Part 2 for today was trivial, it just involved concatenating all 4,000 or so individual barcodes into one and finding the shortest covering string for that.  This might pose a problem for an inefficient part 1 solution, but with my approach (which I believe is `O(n^2)`?) it was simple.  Removing the `\n`'s from the input and running the same command completes and returns our answer in about 3 seconds.  
