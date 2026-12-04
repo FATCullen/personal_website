@@ -1,5 +1,5 @@
 +++
-title = "Advent of Clojure (Advent of Code 2026)"
+title = "Advent of Clojure - Week 1"
 date = "2026-12-01"
 done = true
 [[tags]]
@@ -8,11 +8,11 @@ tag = "Clojure"
 tag = "Software"
 +++
 
-# Advent of Clojure (Advent of Code 2026)
+# Advent of Clojure - Week 1
 
 Around a week ago I started learning the Clojure programming language, mostly just to try out functional programming.  I've primarily been following along with Aphyr's [Clojure From the Ground Up](https://aphyr.com/tags/clojure-from-the-ground-up), which is wonderfully written, I'd recommend it.  I hadn't planned for it but [Advent of Code](https://adventofcode.com/2026) started this week and I figured it would be a great chance for some practice, so this document will follow me solving each days challenge in Clojure.
 
-Since this is a new language for me this probably won't be very good code... but I'm hoping it will help me get more familiar with the language and it's syntax.   I plan to update this for each of the 12 days of the event, you can view my workspace and code [here](https://github.com/FATCullen/advent2026).
+Since this is a new language for me this probably won't be very good code... but I'm hoping it will help me get more familiar with the language and it's syntax.  I plan to update this for each of the 12 days of the event, you can view my workspace and code [here](https://github.com/FATCullen/advent2026).
 
 ---
 
@@ -251,3 +251,14 @@ Finally the `can-fold` function, which is where the magic happens.  It starts by
 The main bug I ran into during this problem was mismatches between Clojure's `list` and `vector` data structures.  `partition-all` returns a `list` structure but I was assuming it was a `vector` which caused unexpected behaviour when I used the `get` function on it later.  This made `can-fold` always return `true`, which was a very annoying issue to sort out.  In any case I got it working, and running `(day4 (parse-list-digits "resources/day4_processed.txt"))` gives us our answer.  
 
 Part 2 for today was trivial, it just involved concatenating all 4,000 or so individual barcodes into one and finding the shortest covering string for that.  This might pose a problem for an inefficient part 1 solution, but with my approach (which I believe is `O(n^2)`?) it was simple.  Removing the `\n`'s from the input and running the same command completes and returns our answer in about 3 seconds.  
+
+---
+
+## Day 5
+
+
+
+---
+
+## Day 6
+
