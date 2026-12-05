@@ -256,7 +256,62 @@ Part 2 for today was trivial, it just involved concatenating all 4,000 or so ind
 
 ## Day 5
 
+Today's problem was pretty fun, it involved finding numbers that could be reached by a series of specific operations (the problem problem description portrayed this as pressing buttons on a microwave to enter different cooking times, hence all the microwave-related terminology in my solution).  More specifically we start with the number zero and can do any of the following operations:
 
+- `[A]` appends whateer number `A` is to the end of the current time
+- `[*A]` multiplies the time by `A`
+- `[/A]` divides the current time by `A` (rounding down)
+- `[A->B]` replaces all instances of `A` with `B`
+- `[oct]` replaces the number with its octal representation
+- `[bksp]` removes the last digit
+
+The specific commands I got were `[9] [bksp] [*9] [/2] [*5] [oct] [1->9] [0->2] [3]`.  The first part of the problem was to find the sum of all numbers that could be reached by at most 3 button presses.  
+
+To start I set up a function that applied any of these operations to a given integer (note the I added a `:nop` for no operation, and that `:/2` became `:div2` due to Clojure's naming requirements):
+
+```clojure
+(defn microwave-command [expr num]
+  (cond
+    (= expr :nop)  num
+    (= expr :9)    (+ 9 (* 10 num))
+    (= expr :bksp) (quot num 10)
+    (= expr :*9)   (* 9 num)
+    (= expr :div2) (quot num 2)
+    (= expr :*5)   (* 5 num)
+    (= expr :oct)  (Integer/parseInt (format "%o" num))
+    (= expr :1->9) (Integer/parseInt (str/replace (str num) "1" "9"))
+    (= expr :0->2) (Integer/parseInt (str/replace (str num) "0" "2"))
+    (= expr :3)    (+ 3 (* 10 num))
+    :else (println "error")))
+```
+
+Then all we need to do is run all 3 long permutations of the commands, merge the results into a set to avoid duplicates, and return the sum (since we added a `:nop` this also covers all 1 and 2 long sequences, in addition to the 3 long ones):
+
+```clojure
+(def commands #{:nop :9 :bksp :*9 :div2 :*5 :oct :1->9 :0->2 :3})
+
+(defn day5p1 [] 
+  (reduce +
+    (into #{} 
+      (for [x commands y commands z commands] 
+        (->> 0 (microwave-command x) (microwave-command y) (microwave-command z))))))
+```
+
+For the next part we needed to find all numbers that could be reached with *any* number of button presses (provided the number never goes above `9999`).  For this we set up a loop which tracks our current `frontier` (all new numbers added in the last round) and the current `result` set.  Then we find all numbers which can be reached by applying any of the `commands` to the `frontier` and filter out any greater that `9999` or already contained in our answer to avoid loops (using the `into` and `set/select` functions).  Finally we check if we've found any new numbers.  If so we add them to our result and recur to find what we can reach from the new frontier, otherwise we return our result.  
+
+```clojure
+(defn day5p2 []
+  (reduce +
+    (loop [frontier #{0} result #{}]
+      (let [next 
+        (set/select #(and (< % 10000) (not (contains? result %)))
+          (into #{} (for [expr commands num frontier] 
+            (microwave-command expr num))))]
+        (if (empty? next) result
+          (recur next (set/union result next)))))))
+```
+
+Both parts today take no input, so just `(day5p1)` and `(day5p2)` gets us our answers.  
 
 ---
 
