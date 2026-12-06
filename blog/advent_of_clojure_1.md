@@ -317,3 +317,95 @@ Both parts today take no input, so just `(day5p1)` and `(day5p2)` gets us our an
 
 ## Day 6
 
+Another fun one today, this one involved a grid of 'lights' where we're told the connections between different lights but not where any given light is placed.  For example the input:
+
+```plaintext
+7-8
+6-9,8
+1-4,6
+5-7,6,2
+9-2,4
+3-1
+8-3
+```
+
+Might represent the grid:
+
+```plaintext
+4--9--2
+|  |  |
+1--6--5
+|  |  |
+3--8--7
+```
+
+The first part involves finding the number in the middle of the grid.  To start we need to ingest the data.  I did some preprocessing to remove the `-` and `,` characters leaving me with just the numbers, then used another simple file parsing function to read this as a list of lists:
+
+```clojure 
+(defn parse-list-lists [file-path]
+  (with-open [rdr (io/reader file-path)]
+    (doall (for [line (line-seq rdr)] 
+      (doall (map parse-long (str/split (str/trim line) #"\s+")))))))
+```
+
+Then another function to process that list into a map of all the connections. We recurse through and for each pair in each list connect our start to the destination *and* connect the destination back to the start:
+
+```clojure 
+
+(defn form-connections-map [file-path]
+  (let [result (atom {})]
+    (loop [raw (parse-list-lists file-path)]
+      (if (empty? raw)
+        result
+        (let [current (first raw)]
+          (do 
+            (doseq [x (rest current)]
+              (swap! result update (first current) (fnil conj #{}) x) 
+              (swap! result update x (fnil conj #{}) (first current)))
+            (recur (rest raw))))))))
+```
+
+Now we can find out some basic info about our grid.  A size check shows exactly 1681 nodes, meaning it is a `41x41` grid.  Then we can also find the 4 corner nodes as they should be the only 4 lights on our grid connecting to only 2 neighbours.  A simple filter gives us the ID's `1625, 280, 395, 1276`:
+
+```clojure 
+(defn find-corners [con-map]
+  (for [[key val] con-map :when (= 2 (count val))] key))
+```
+
+Now to find the centre.  Since the grid is `41x41` we know the centre must be exactly `40` connections away from any given corner (`20` vertical and `20` horizontal).  Then by finding the node that is exactly 40 moves away from *every* corner we have the centre. The function `find-all-at-distance` uses a simple recursive loop to find all nodes a set number of moves away from another (keeping track of the last set we visited in `prev` to avoid recursion), and then `day6p1` finds all nodes `40` moves from each corner and returns the intersection of all 4 (which is the centre):
+
+```clojure 
+(defn find-all-at-distance [con-map start distance]
+  (loop [frontier #{start} prev #{} depth distance] 
+    (if (= 0 depth) 
+      frontier
+      (let [next-frontier (set/difference (reduce into #{} (for [x frontier] (get con-map x))) prev)] 
+        (recur next-frontier frontier (dec depth))))))
+
+(defn day6p1 [file-path] 
+  (let [con-map @(form-connections-map file-path)]
+  (apply set/intersection (for [corner (find-corners con-map)]
+    (find-all-at-distance con-map corner 40)))))
+```
+
+For part 2 we need to find the coordinates of the point `2026`, with the orientation and translation of grid given by the fact that point `1` is at `47,30` and point `2` is at `29,59`.  The only function I used for this one was a slight variation of the `find-all-at-distance` function which finds the distance between a `start` point and a `target` point:
+
+```clojure
+(defn find-distance [con-map start target]
+  (loop [frontier #{start} prev #{} depth 0] 
+    (if (contains? frontier target) 
+      depth
+      (let [next-frontier (set/difference (reduce into #{} (for [x frontier] (get con-map x))) prev)] 
+        (recur next-frontier frontier (inc depth))))))
+```
+
+From here it was all basic math.  We pick two non-diagonal corners of the grid and give them arbitrary coordinates (I chose to place node `280` at `0,0` and `1625` at `0,40`).  Running `find-distance` we find the following distances between the points and the corners:
+
+```plaintext
+1->280 = 17
+1->1625 49
+2->280 = 64
+2->1625 38
+```
+
+Solving as a system of equations (given our assumed positions for `280` and `1625`) places point `1` at `13,4` and point `2` at `31,33`.  To translate these to the known positions of `1` and `2` we get these transformations: `x'=-x+60` and `y'=y+26`.  Then we can just run the corner distance check on point `2026`, solve the system of equations to find it's position, and apply the translations to get our answer.  
