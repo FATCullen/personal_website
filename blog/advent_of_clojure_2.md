@@ -10,7 +10,7 @@ tag = "Software"
 
 # Advent of Clojure - Week 2
 
-This is the second week of my Advent of Clojure series (or really the second 6 days because it's a 12 day event).  You can view [the first part](https://fatcullen.com/blog/advent_of_clojure_1.html) for more details but essentially I'm doing Advent of Code in Clojure this to help me learn the language.  You can view my workspace [here](https://github.com/FATCullen/advent2026).
+This is the second week of my Advent of Clojure series (or really the second 6 days because it's a 12 day event).  You can view [the first part](https://fatcullen.com/blog/advent_of_clojure_1.html) for more details but essentially I'm doing Advent of Code in Clojure this year to help me learn the language.  You can view my workspace [here](https://github.com/FATCullen/advent2026).
 
 ---
 
@@ -93,7 +93,76 @@ Running `(day7 "resources/day7_processed.txt" :X)` gives us our answer.  This is
 
 ## Day 8
 
+Compared to yesterday today was a breeze.  The problem involved finding a password inside a string generated from a seed phrase.  We might start with a string like `mrsnwqfb` and then at each step `n` we take the `n` digits starting at index `n` in our current string, and append them to the string in reverse order.  Our passphrase will be at some position `start` in this string and run for `length` digits.  For example:
 
+```plaintext
+mrsnwqfb
+^       v
+mrsnwqfbm
+--------------
+mrsnwqfb
+ ^^      vv
+mrsnwqfbmsr
+--------------
+mrsnwqfb
+  ^^^      vvv
+mrsnwqfbmsrwns
+```
+
+For the first part the password has `start` `1631` and `length` `16`.  This is short enough that we can simply build out the string and check what we find at that location.  All we need is a little recursive function which can grab and append the chars at the correct indices (using a `map` and an inverted `range`) and stop once the string is long enough:
+
+```clojure
+(defn day8p1 [init start length]
+  (loop [string init index 0 size 1] 
+    (if (< (count string) (+ start length))
+      (let [x (range index (- index size) -1)]
+        (recur (apply str string (map #(get string %) x)) (+ index 2) (inc size)))
+      (apply str (map #(nth string %) (range (dec start) (+ (dec start) length)))))))
+```
+
+For the second part the length is the same but the `start` is now `100000000001631`.  If we tried to find this like we did in part 1 the string alone would be `100TB`, so this is wildly impractical.  We need a better method.  
+
+The key insight is that the size of each block we add and the index referenced to find each character in the block is very regular.  For example the indices that get appended are: `0 , 2 1 , 4 3 2 , 6 5 4 3 , 8 7 6 5 4 , 10 9 8 7 6 5...`.  You can see that the blocks are of size `1, 2, 3, 4, 5, 6` and each ends in `0, 1, 2, 3, 4, 5`.
+
+Since the block sizes are just the positive integers we know that any given block will end at one of the triangular numbers (numbers of the form `(n * (n + 1)) / 2`) and we know the last digit will be `n - 1`.  This lets us efficiently calculate the index that any given position would be referencing, which will be a much earlier position in our string.  To start we solve for the next largest triangular number, which tells us which block our position `n` lies in:
+
+```clojure 
+(defn find-triangular [n]
+  (+ 1 (quot (- (math/sqrt (+ 1 (* 8 n))) 1) 2)))
+```
+
+Then for any given position we can calculate it's referenced index by adding that triangular number to the offset of our position from the top of it's block.  This moves us to a far earlier part of the string with an identical character.  We loop this until the index is small enough that it would be in our original string, where we can determine the character exactly:
+
+```clojure
+(defn reduce-triangular-offset [n max]
+  (loop [index n]
+    (if (< index max) 
+      index
+      (let [tri (find-triangular (- index max))] 
+        (recur (+ max tri (- (quot (* tri (inc tri)) 2) index 2)))))))
+```
+
+For example running this on `100000000001631` (with a `max` of 8) reduces down like this, indcating it has the same char as char `0` in our seed:
+
+```plaintext
+100000000001631
+26532827
+13719
+314
+42
+8
+0
+```
+
+Then we just run this for every position in the range for our password, map the results to chars in the seed string, and we get have our answer:
+
+```clojure 
+(defn day8p2 [init start length]
+  (apply str
+    (map 
+      #(get init (reduce-triangular-offset % (count init))) 
+      (range (dec start) (+ (dec start) length)))))
+```
 
 ---
 
