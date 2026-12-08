@@ -409,3 +409,9 @@ From here it was all basic math.  We pick two non-diagonal corners of the grid a
 ```
 
 Solving as a system of equations (given our assumed positions for `280` and `1625`) places point `1` at `13,4` and point `2` at `31,33`.  To translate these to the known positions of `1` and `2` we get these transformations: `x'=-x+60` and `y'=y+26`.  Then we can just run the corner distance check on point `2026`, solve the system of equations to find it's position, and apply the translations to get our answer.  
+
+---
+
+## Week 2
+
+This document was getting long so I decided to split it up, you can see the second half of my solutions [here](https://fatcullen.com/blog/advent_of_clojure_2.html).
