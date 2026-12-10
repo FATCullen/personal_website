@@ -350,7 +350,74 @@ This wouldn't be able to solve every single possible input grid, in fact it's fa
 
 ## Day 10
 
+Todays challenge was pretty fun, it was a simple path-finding problem with a little twist for part 2.  For input we had a few grids of symbols which were either walkable `.` spaces or blocked off `#` walls.  Each grid also had multiple 'robots' labeled `@` and ending spaces `S`.  For part 1 we just had to find the sum of the shortest set of moves to get each robot to its end space, which is just basic path-finding. Part 2 was trickier, here we were controlling every robot at the same time, and we needed the shortest set of moves that would end with *every* robot on its end space.  This means if one robot went right so did all the others (unless blocked by a wall in which case they stayed still).  An example input with 3 robots might look like this:
 
+```clojure
+###################
+#@#...#@....#@....#
+#.#.#.#.###.#.#####
+#...#.#.#.#.#.#...#
+#.#####.#.#.#.#.#.#
+#....S#...#S#...#S#
+###################
+```
+
+For a path-finding problem like this where we only need the length of the shortest path and not the path itself we can use a simple breadth fist search (BFS).  This just explores all possible spaces at a certain distance from the origin before moving to the next distance (using a first in first out FIFO queue).  Then once we reach the end point we know it's the earliest we could have reached it, and we return the distance.  
+
+I wanted to solve both parts in one algorithm though, so I had to make the BFS work while tracking multiple points at once.  The first step was making a function that would give me the positions of every robot after a step.  This function takes an array of `[y x]` coordinates, one for each robot, and returns a the four options for their positions after a step (stepping up, down, left, or right):
+
+```clojure 
+(defn adjacent-to [positions]
+ [(mapv #(vector (inc (first %)) (second %)) positions)
+  (mapv #(vector (dec (first %)) (second %)) positions)
+  (mapv #(vector (first %) (inc (second %))) positions)
+  (mapv #(vector (first %) (dec (second %))) positions)])
+```
+
+Then for the BFS itself.  It takes an array of `start` positions and a `target` symbol they need to reach (in this case our `S` symbol).  Then it initializes a clojure `PersistentQueue` which is clojure's built in FIFO structure, as well as a `visited` set to track previous combinations of coordinates (to avoid back-tracking).  Then at each step it take a new position list from the queue as `curr` and removes it from the queue.  It checks if every position in `curr` is an end position, indicating all robots have finished.  If so we have our finished path, and can return the distance we're at!  Otherwise we need to keep walking.  We use `adjacent-to` to find the next positions of our robots after a step in each direction, and also make sure that none of those spaces would be a wall.  If it would, we just say that robot wouldn't move on that step, and reuse its position from `curr`.  Then we filter out any position already in `visited` so we don't back-track.  Each combo of next positions gets added to the back of the queue along with an increased distance, then we recurse:
+
+```clojure
+(defn bfs-grid [grid start target]
+  (loop [queue (conj clojure.lang.PersistentQueue/EMPTY [start 0])
+         visited #{start}]
+    (if (empty? queue)
+      -1
+      (let [[curr dist] (peek queue)
+            new-queue (pop queue)]
+        (if (every? true? (mapv #(= target (get-in grid %)) curr))
+          dist
+          (let [new-cells
+                (remove visited
+                  (mapv (fn [adj] (mapv #(if (= 1 (get-in grid %2)) %1 %2) curr adj))
+                        (adjacent-to curr)))]
+            (recur 
+              (into new-queue (map #(vector % (inc dist)) new-cells))
+              (into visited new-cells))))))))
+```
+
+Then the part 1 and part 2 functions are simple.  Part 1 just finds every start point, and returns the sum of running the BFS on each individually, while part 2 returns the result of running the search on every start node in the grid at once:
+
+```clojure
+(defn day10p1 [file-path]
+  (let [grid (parse-list-digits file-path) y 1]
+    (loop [x 0 sum 0]
+      (if-let [tile (get-in grid [y x])]
+        (if (= tile 2)
+          (recur (inc x) (+ sum (bfs-grid grid [[y x]] 3)))
+          (recur (inc x) sum))
+        sum))))
+
+(defn day10p2 [file-path]
+  (let [grid (parse-list-digits file-path) y 1]
+    (loop [x 0 starts []]
+      (if-let [tile (get-in grid [y x])]
+        (if (= tile 2)
+          (recur (inc x) (conj starts [y x]))
+          (recur (inc x) starts))
+        (bfs-grid grid starts 3)))))
+```
+
+This implementation is nowhere near efficient.  It handles large grids fairly well, but the complexity in terms of start points is `O(2^n)`, so it struggles with even relatively small grids if they have many robots.  Still it's enough for this puzzle and gets us our answers, even if we have to wait a few minutes.  If I wanted to improve it the best way would probably be adding some heuristic to pick the next move to check more efficiently, maybe based on the cumulative distance to the target across all robots.  I really don't want to go to the effort of implementing A* or something similar for this though, so I'm leaving it as is.  
 
 ---
 
