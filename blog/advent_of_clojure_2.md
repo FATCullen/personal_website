@@ -168,7 +168,183 @@ Then we just run this for every position in the range for our password, map the 
 
 ## Day 9
 
+Today's challenge was fine, there weren't really any sticking points for me, it was just long and involved a lot of code.  The problem was based on a grid of 'traces' where some spaces are pre-filled, some spaces are blocked off, and some are empty.  We get the rules that every space has exactly 2 connections and that no trace leads to nowhere (meaning a connection must always join to a neighbouring trace).  For example a starting grid might look like this, with `#` as a blockage and `.` as an empty space:
 
+```plaintext 
+..........
+.│.┌..│...
+..│....─..
+...└.┌─..┘
+└...#...─.
+.....─...│
+..┐#└..│..
+│.........
+..││..─.─.
+..........
+```
+
+With our rules there are some empty spaces in the grid that can only be a single type of tile.  For example the corners only have two valid spaces to connect to, so we can fill them in.  Similarly any tile which has two adjacent tiles connecting to it or two adjacent tiles blocked off can be filled.  Our job for the part 1 is to fill in as much of the grid as we can in this way.  
+
+The first step is to build out the scoring function, which is just an arbitrary way Advent of Code wants the grid converted into a number so it can verify our answer is correct.  You don't really have to worry about this too much, it just assigns a value to each tile on the grid based on its type and position, then sums them all up.  
+
+```clojure
+(defn score-board [board]
+  (loop [x 0 y 0 score 0]
+    (if-let [row (get board y)]
+      (if-let [tile (get row x)]
+        (let [tile (if (= 1 tile) 0 tile)]
+          (recur (inc x) y (+ score (* tile (+ 1 y (* 1000 x))))))
+        (recur 0 (inc y) score))
+      score)))
+```
+
+Then I started defining some basic properties of each tile type.  I had done some pre-processing on the input all the tiles were numbers , meaning they could be read with the `parse-list-digits` input handler from all the way back in day 4.  Then I defined four sets, one for each direction, which each contained all symbols which connected in that direction.  I also made a larger map which related vectors of `true/false` values representing connections to their specific symbol:
+
+```clojure
+(def c-below #{2  5  7 })
+(def c-above #{2  11 13})
+(def c-right #{3  5  11})
+(def c-left  #{3  7  13})
+
+; [up,down,left,right]
+(def r-block 
+ {[true true false false] 2  ; │
+  [true false true false] 13 ; ┘
+  [true false false true] 11 ; └
+  [false true true false] 7  ; ┐
+  [false true false true] 5  ; ┌
+  [false false true true] 3  ; ─
+ })
+```
+
+I also wrote a helper which would return the values of each tile adjacent to a position in the grid (such that out of bound positions are blocked off `1`s):
+
+```clojure 
+; returns [up,down,left,right]
+(defn grab-adjacent [board x y]
+  (replace {nil 1} 
+      [(get (get board (dec y)) x)
+       (get (get board (inc y)) x)
+       (get (get board y) (dec x))
+       (get (get board y) (inc x))]))
+```
+
+Now we can start replacing tiles.  For any given x and y position on the board this function checks which adjacent tiles connect to it and which block it, then returns the correct symbol based on our connection maps:
+
+```clojure
+(defn fill-tile [board x y]
+  (let [adjacent (grab-adjacent board x y)
+        con-map   (mapv contains? [c-below c-above c-right c-left] adjacent)
+        block-map (mapv #(or %1 (zero? %2)) con-map adjacent)]
+    (or (get r-block con-map) (get r-block block-map))))
+```
+
+Then I just run that function on every tile.  This function works its way through the whole grid recursively and at each empty tile checks for a replacement.  If it finds one it fills the tile in and moves the check position back so the next recursion correctly catches any new replacements made possible by the fill.  It does this until it reaches the end of the grid, at which point the grid is as filled in as it can be.
+
+```clojure 
+(defn day9p1 [init]
+  (loop [board init x 0 y 0]
+    (if-let [row (get board y)]
+      (if-let [tile (get row x)]
+        (if (= tile 0)
+          (if-let [replacement (fill-tile board x y)]
+            (recur (assoc-in board [y x] replacement) (max 0 (dec x)) (max 0 (dec y)))
+            (recur board (inc x) y))
+          (recur board (inc x) y))
+        (recur board 0 (inc y)))
+      board)))
+```
+
+Running `(score-board (day9p1 (parse-list-digits "resources/day9_processed.txt")))` gives us our answer.  For our example grid from earlier the output would look like this:
+
+```plaintext 
+┌┐┌─.....┐
+│││┌..│└..
+..││┌┘└─..
+...└┘┌─..┘
+└..┐#└..─┐
+┌..┘┌─.┌┐│
+│┌┐#└..│││
+│││┌...┘└┘
+││││..───┐
+└┘└┘└────┘
+```
+
+You'll notice that there are still some empty `.` spaces there, but these are all ambiguous.  In each case there are at least two possible symbols that could occupy the position without invalidating others.  
+
+That is at least until we get to part 2, which adds the new rule that the entire grid must be filled in with one continuous loop.  That means if you picked any start point and followed the trace, you'd visit every other tile and end up back at the start, there are no disconnected pieces.  
+
+This gives one easy new check we can add: avoiding placements that would form a closed loop.  Take a look at the top left of our example for instance, the small loop with adjacent ends.  If we placed a `└` under the left end that would force the right end to be a `┘`, forming a small closed loop and invalidating our solution.  This means that tile must be the other possibility, a `│`.  More generally we can say that if the ends of a path are adjacent, they can't connect to each other.  So let's make a check for that.  
+
+First we need a function to follow a path, this one takes a `start` position as a `[y x]` coordinate and a `origin` position, so it knows which way to go at the start (away from `origin`).  Then at each step it finds all adjacent positions, filters out the one it connection to that isn't the last node it was at (to avoid backtracking) and moves to that.  It keeps doing this until it reaches an empty space, meaning it's at the end of the line:
+
+```clojure
+(defn follow-path [board start origin]
+  (loop [cur start previous origin]
+    (let [[y x] cur
+          tile (get-in board cur)]
+      (if (zero? tile)
+        cur
+        (let [con-map (mapv #(contains? % tile) [c-above c-below c-left c-right])
+              candidates [[(dec y) x] [(inc y) x] [y (dec x)] [y (inc x)]]
+              new-pos (first (remove #{previous} 
+                (keep (fn [[connected? candidate]] (when connected? candidate))
+                (map vector con-map candidates))))]
+          (recur new-pos cur))))))
+```
+
+Now to actually make new tiles with our loop rule.  This monster of a function handles a lot, the `loop` and `recur` structure is the same as `day9p1`, just running through all `x` and `y` coordinates in the grid.  Then every time it finds an empty tile with a single adjacent node sending a connection into it, it follows the path of that adjacent node to its other end.  If that other end happens to be adjacent to our initial node we know the two can't connect, so we look for a value for our start node given that info and replace it in the grid if we find one:
+
+```clojure 
+(defn refine-hamiltonian [init]
+  (loop [board init x 0 y 0]
+    (if-let [row (get board y)]
+      (if-let [tile (get row x)]
+        (if (= tile 0)
+          (let [adjacent (grab-adjacent board x y)
+                con-map (mapv contains? [c-below c-above c-right c-left] adjacent)
+                neighbors [[(dec y) x] [(inc y) x] [y (dec x)] [y (inc x)]]
+                ending-pos (some identity (map
+                  #(when %1 (let [end (follow-path board %2 [y x])]
+                    (when (some #{end} neighbors) end)))
+                  con-map neighbors))
+                ending-index (first (keep-indexed #(when (= %2 ending-pos) %1) neighbors))
+                block-map (mapv #(or %1 (zero? %2)) con-map adjacent)
+                replacement (when (some? ending-index) 
+                  (get r-block (assoc block-map ending-index false)))]
+            (if replacement
+              (recur (assoc-in board [y x] replacement) (inc x) y)
+              (recur board (inc x) y)))
+          (recur board (inc x) y))
+        (recur board 0 (inc y)))
+      board)))
+```
+
+Then all our `day9p2` code needs to do is apply both our simple solver from `day9p1` and this loop rule until they stop making changes, like this:
+
+```clojure
+(defn day9p2 [file-path]
+  (loop [board (parse-list-digits file-path)]
+    (let [new-board (refine-hamiltonian (day9p1 board))]
+      (if (= board new-board)
+        (score-board new-board)
+        (recur new-board)))))
+```
+
+This wouldn't be able to solve every single possible input grid, in fact it's fairly easy to think of grids it would leave partially empty, but for our input it's enough.  Here's the result on our example grid:
+
+```plaintext
+┌┐┌─┐┌┐┌─┐
+│││┌┘││└┐│
+││││┌┘└─┘│
+│└┘└┘┌───┘
+└──┐#└───┐
+┌──┘┌─┐┌┐│
+│┌┐#└┐││││
+│││┌┐│└┘└┘
+│││││└───┐
+└┘└┘└────┘
+```
 
 ---
 
