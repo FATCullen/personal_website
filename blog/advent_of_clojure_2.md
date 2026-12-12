@@ -423,7 +423,129 @@ This implementation is nowhere near efficient.  It handles large grids fairly we
 
 ## Day 11
 
+Another very long one today, the first part was super simple but then the second part took forever to get a reasonable runtime on.  This problem centered around long series of instructions which formed a simple program.  Every instruction told you to either add or subtract an integer from a variable `acc` (the accumulator), and also let you do the adding or subtracting conditionally, such that it would only run if `acc` was `>` or `<` a given value.  Some examples of instructions might be:
 
+```plaintext
+acc = acc + 100
+acc = -30 - acc if acc > 40
+```
+
+The first step was just to start with the number `2026` in the accumulator register, apply all the instructions in order, and see what the output was.  Given that this was essentially running a program with custom syntax I thought it would be fun to do with a macro.  
+
+The first thing to handle was input parsing. I defined a small function which took a token and used regex expressions to parse it as a integer if it could, and otherwise as a symbol.  Then by using `parse-list-list` from day 6/7 with this as the parsing method I had each instruction as a list of symbols and digits.  
+
+```clojure 
+(defn parse-instruction-token [token]
+  (if (re-matches #"-?\d+" token)
+    (parse-long token)
+    (symbol token)))
+```
+
+From there I defined a macro which took which took a given instruction, either with or without the `if` clause, and reformatted it to the format clojure expected:
+
+```clojure
+(defmacro rearrange-input-p1 
+  ([target _eq lhs op rhs _if c-lhs c-op c-rhs]
+    `(if (~c-op ~c-lhs ~c-rhs) (~op ~lhs ~rhs) ~target))
+  ([target _eq lhs op rhs]
+    `(~op ~lhs ~rhs)))
+```
+
+Then all that was left to do was loop through and expand the macro on each instruction, then evaluate it with the current value of `acc`, giving us our answer:
+
+```clojure
+(defn day11p1 [file-path start]
+  (loop [program (parse-list-lists file-path parse-instruction-token) acc start] 
+    (if (empty? program)
+      acc
+      (recur 
+        (rest program) 
+        (eval (list 'let ['acc acc] 
+          (macroexpand (cons 'rearrange-input-p1 (first program)))))))))
+```
+
+Part 2 was a lot harder.  It asked us to find the number of possible inputs which when run through the program would produce the output `2026`, essentially the inverse of part 1.  The obvious way to do this is to start at the end of the program and move backwards, doing the inverse of every step.  This is simple enough for basic addition or subtraction operations, but it runs into a problem with `if` clauses.  Consider inverting this instruction with the after value `4`:
+
+```plaintext
+acc = acc + 2 if acc < 3
+```
+
+If we know acc was `4` afterwards, then there are actually two options for what it was beforehand.  Either it was `2` and it got `2` added to it, or it was `4` and skipped the instruction entirely because it failed the `if`.  Every if check has the potential to double the amount of numbers for our answer.  Given that there are 89 `if`'s in my input that gives an upper bound of `2^89 = 6.19*10^26` numbers, far more than my computer can store.  
+
+So what can we do?  This stumped me for a while, my naive solution was running into `out of memory` fails well before completion so I knew I needed a big speedup, but I couldn't think of an obviously better approach.  The answer it turns out was just storing our result better.  
+
+While looking at the partial solutions from right before my program crashed I noticed many of the answers were in contiguous ranges of numbers (like `4 5 6 7 ...`).  If instead of storing every number individually we just stored the start and end values of ranges as `[min max]` we would drastically cut down on the space our result took up.
+
+I decided to implement this and it turned out to be exactly the optimization I needed. Instead of storing ~150 trillion individual answers, I just had to work with ~150 thousand ranges, a billion times fewer.  
+
+To start I had a few helper function.  This `combine-ranges` function takes our list of ranges and combines any that overlap.  It starts by sorting the ranges and them adding to an empty `result` array recursively.  With each addition it checks for overlaps with the previous range, and if needed merges the two:
+
+```clojure
+(defn combine-ranges [ranges]
+  (loop [sorted (sort-by first ranges) result []]
+    (if-let [curr (first sorted)]
+      (if-let [prev (peek result)]
+        (if (<= (first curr) (inc (second prev)))
+          (recur (rest sorted)
+                 (conj (pop result)
+                       [(first prev) (max (second prev) (second curr))]))
+          (recur (rest sorted) (conj result curr)))
+        (recur (rest sorted) [curr]))
+      result)))
+```
+
+Then this function just helps invert a given operation on a range, determining the type of operation by the position of our `acc` variable:
+
+```clojure
+(defn apply-invert-inst [range lhs op rhs]
+  (sort (if (= lhs 'acc) 
+    (map #(- % rhs) range) 
+    (map #(- lhs %) range))))
+```
+
+Next two split functions.  These check if an input range would be split up by a given conditional (meaning the conditional falls falls somewhere within the range). If this is the case the conditional gets split up.  This also ends up handling variables getting doubled by `if` clauses in the input, which you'll see later:
+
+```clojure
+(defn split-range-before [[low high] op threshold]
+  (if (= op '<)
+    (when (< low threshold) [low (min high (dec threshold))])
+    (when (> high threshold) [(max low (inc threshold)) high])))
+
+(defn split-range-after [[low high] op threshold]
+  (if (= op '<)
+     (when (>= high threshold) [(max low threshold) high])
+     (when (<= low threshold) [low (min high threshold)])))
+```
+
+Now for the main function, `invert-instruction`.  This takes our current array of answer ranges, as well as our next instruction, and runs the instruction in reverse.  The bottom case where the instruction has no `if` statement is simple, just apply the inverted addition or subtraction across the results.  The top case with the `if` statement was the tricky one.  
+
+We start by running `apply-invert-inst` on each instruction, and then we check for a split on both the inverse and our original range (filtering out any `nil` values to catch when either isn't relevent).  Then we combine these new ranges together using our previous `combine-ranges` helper.
+
+```clojure
+(defn invert-instruction
+  ([result _target _eq lhs op rhs _if c-lhs c-op c-rhs]
+    (combine-ranges (mapcat 
+        #(let [executed (split-range-before (apply-invert-inst % lhs op rhs) c-op c-rhs)
+               unchanged (split-range-after % c-op c-rhs)]
+          (remove nil? [executed unchanged])) result)))
+  ([result _target _eq lhs op rhs]
+    (into #{} (map #(apply-invert-inst % lhs op rhs) result))))
+```
+
+Then all we need to do is ingest our input, reverse it, and invert every instruction starting from our initial value `2026`.  This function handles that, and also calculates our output by summing the gaps in each range of the result:
+
+```clojure
+(defn day11p2 [file-path start]
+  (loop [program (reverse (parse-list-lists file-path parse-instruction-token))
+         acc [[start start]]]
+    (if (empty? program)
+      (reduce + (map #(+ 1 (- (second %) (first %))) acc))
+      (recur 
+        (rest program)
+        (apply invert-instruction acc (first program))))))
+```
+
+This runs in under a second on my machine, so a pretty significant speedup over my original approach.
 
 ---
 
